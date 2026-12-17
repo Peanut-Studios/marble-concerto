@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Done means this passes: no script errors, the playtest passes, the web build is made
-# and the bot can play it in a real browser.
+# and the bot can play it in a real browser by clicking the interface.
 # Usage: tools/verify.sh   (needs Node 20+ and Playwright's Chromium)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,7 +19,7 @@ size=$(du -sk build/web | cut -f1)
 echo "build/web: ${size} KB"
 [ "$size" -lt 10240 ] || { echo "web build over 10 MB"; exit 1; }
 
-echo "== browser smoke test (bot clicks through a whole run)"
+echo "== browser smoke test (the bot clicks through movement 1, the Encore and a perk)"
 node tests/smoke.mjs build/web
 
 echo "VERIFY PASS"

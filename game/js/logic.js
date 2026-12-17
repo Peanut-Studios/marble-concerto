@@ -11,6 +11,12 @@ import { makeRng } from './rng.js';
 
 const SAVE_VERSION = 1;
 
+// The farthest a marble can touch a slot's centre (bars reach furthest). When it is under half the
+// row and column spacing, a marble can only ever touch the slot nearest to it, so the physics checks
+// that one slot instead of scanning the board.
+const MAX_REACH = PHYS.marbleR + Math.max(BOARD.pinR, ...Object.values(INSTRUMENTS).map((k) => (k.shape === 'bar' ? k.half + k.r : k.r)));
+const NEAREST_ONLY = MAX_REACH < BOARD.dy / 2 && MAX_REACH < BOARD.dx / 2 && MAX_REACH <= 30;
+
 export function makeSlots() {
   const slots = [];
   for (let row = 0; row < BOARD.rows; row++) {
@@ -56,6 +62,15 @@ export function fmt(n) {
   return `${v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.floor(v)}${units[u]}`;
 }
 
+// The degree (0..DEGREES-1) with pitch class pc nearest to degree d.
+function nearestDegree(d, pc) {
+  let best = pc; let bd = Infinity;
+  for (let x = pc; x < DEGREES; x += 7) { const dd = Math.abs(x - d); if (dd < bd) { bd = dd; best = x; } }
+  return best;
+}
+const POLISH_KEY = Object.fromEntries(Object.keys(INSTRUMENTS).map((k) => [k, `polish_${k}`]));
+function bitCount(n) { let c = 0; while (n) { n &= n - 1; c++; } return c; }
+
 export class Game {
   constructor(seed = 1) {
     this.seed = seed;
@@ -87,6 +102,7 @@ export class Game {
     this.goalReached = false;
     this.upgrades = Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 0]));
     this.slots = makeSlots();
+    this.rowSlots = null;
     for (const [r, c] of START_BELLS) {
       const s = this.slots.find((x) => x.row === r && x.col === c);
       if (s) s.inst = 'bell';
@@ -99,21 +115,36 @@ export class Game {
     this.hopperX = WORLD.w / 2;
     this.beat = 0; this.bar = 0; this.chordIdx = 0;
     this.beatTimer = 0;
-    this.beatValue = 0; this.beatTones = new Set();
+    this.beatValue = 0; this.beatTones = 0; // bit mask of the chord tones sounded this beat
     this.resonance = 0; // beats of gong resonance left
     this.acc = 0;
+    // A new movement shows its own rate, not the last movement's.
+    this.rate = 0; this.rateRing = []; this.rateAcc = 0; this.rateT = 0;
+  }
+
+  // Slots grouped by row, rebuilt if the slots array is replaced.
+  rows() {
+    if (!this.rowSlots || this.rowSlotsOf !== this.slots) {
+      this.rowSlots = Array.from({ length: BOARD.rows }, () => []);
+      for (const s of this.slots) this.rowSlots[s.row][s.col] = s;
+      this.rowSlotsOf = this.slots;
+    }
+    return this.rowSlots;
   }
 
   get def() { return movementDef(this.movement); }
   get goal() { return movementGoal(this.movement); }
   get beatLen() { return 60 / this.def.bpm; }
   get beatPhase() { return this.beatTimer / this.beatLen; }
-  get chord() { return chordTones(this.movement, this.chordIdx); }
+  get chord() {
+    if (this.chordKey !== this.movement * 64 + this.chordIdx) { this.chordKey = this.movement * 64 + this.chordIdx; this.chordCache = chordTones(this.movement, this.chordIdx); }
+    return this.chordCache;
+  }
   midi(degree) { return midiOf(this.movement, degree); }
 
-  ownedMarbles() { return MACHINE.startMarbles + this.upgrades.marble + PERKS.ensemble.add * this.perks.ensemble; }
-  boardMarbles() { return this.marbles.filter((m) => !m.tap).length; }
-  tapMarbles() { return this.marbles.filter((m) => m.tap).length; }
+  ownedMarbles() { return Math.min(MACHINE.maxMarbles, MACHINE.startMarbles + this.upgrades.marble + PERKS.ensemble.add * this.perks.ensemble); }
+  boardMarbles() { let n = 0; for (const m of this.marbles) if (!m.tap) n++; return n; }
+  tapMarbles() { let n = 0; for (const m of this.marbles) if (m.tap) n++; return n; }
   tapMax() { return MACHINE.tapMax + UPGRADES.taps.add * this.upgrades.taps; }
   dropInterval() { return MACHINE.dropInterval * UPGRADES.hopper.mult ** this.upgrades.hopper * PERKS.baton.mult ** this.perks.baton; }
   liftTime() { return MACHINE.liftTime * UPGRADES.lift.mult ** this.upgrades.lift; }
@@ -121,7 +152,7 @@ export class Game {
   harmonyMult() { return SCORE.harmony + UPGRADES.harmony.add * this.upgrades.harmony; }
   chordMult() { return SCORE.chord + UPGRADES.chord.add * this.upgrades.chord; }
   globalMult() { return PERKS.ovation.mult ** this.perks.ovation; }
-  instValue(kind) { return INSTRUMENTS[kind].value * POLISH_MULT ** (this.upgrades[`polish_${kind}`] || 0) * this.globalMult(); }
+  instValue(kind) { return INSTRUMENTS[kind].value * POLISH_MULT ** (this.upgrades[POLISH_KEY[kind]] || 0) * this.globalMult(); }
 
   emit(e) { if (this.recording) this.events.push(e); }
   drain() { const e = this.events; this.events = []; return e; }
@@ -167,7 +198,11 @@ export class Game {
         if (!m.tap) this.lifting.push(this.liftTime());
       }
     }
-    for (const s of this.slots) if (s.flash > 0) s.flash = Math.max(0, s.flash - dt * 4);
+    if (this.flashing) {
+      let any = false;
+      for (const s of this.slots) if (s.flash > 0) { s.flash = Math.max(0, s.flash - dt * 4); any = true; }
+      this.flashing = any;
+    }
     // Beat clock.
     this.beatTimer += dt;
     if (this.beatTimer >= this.beatLen) {
@@ -181,14 +216,16 @@ export class Game {
       this.rateRing.push(this.rateAcc);
       this.rateAcc = 0;
       if (this.rateRing.length > 30) this.rateRing.shift();
-      this.rate = this.rateRing.reduce((a, b) => a + b, 0) / this.rateRing.length;
+      let sum = 0;
+      for (const v of this.rateRing) sum += v;
+      this.rate = sum / this.rateRing.length;
     }
   }
 
   spawn(x, tap, gold) {
     const m = {
       id: this.nextId++, x: Math.max(BOARD.wallL + 8, Math.min(BOARD.wallR - 8, x)), y: BOARD.hopperY,
-      vx: (this.rng.next() - 0.5) * 30, vy: 20, tap, gold, slow: 0, last: new Map(), lastSlot: -1, same: 0,
+      vx: (this.rng.next() - 0.5) * 30, vy: 20, tap, gold, slow: 0, last: new Map(), lastSlot: -1, same: 0, kicks: 0,
     };
     this.marbles.push(m);
     this.emit({ type: 'drop', x: m.x, y: m.y, tap, gold, id: m.id });
@@ -206,25 +243,36 @@ export class Game {
   moveMarble(m, dt) {
     const R = PHYS.marbleR;
     m.vy += PHYS.gravity * dt;
-    const sp = Math.hypot(m.vx, m.vy);
-    if (sp > PHYS.maxSpeed) { m.vx *= PHYS.maxSpeed / sp; m.vy *= PHYS.maxSpeed / sp; }
+    const sp2 = m.vx * m.vx + m.vy * m.vy;
+    if (sp2 > PHYS.maxSpeed * PHYS.maxSpeed) { const k = PHYS.maxSpeed / Math.sqrt(sp2); m.vx *= k; m.vy *= k; }
     m.x += m.vx * dt;
     m.y += m.vy * dt;
     // Walls.
     if (m.x < BOARD.wallL + R) { m.x = BOARD.wallL + R; m.vx = Math.abs(m.vx) * PHYS.wallBounce; }
     if (m.x > BOARD.wallR - R) { m.x = BOARD.wallR - R; m.vx = -Math.abs(m.vx) * PHYS.wallBounce; }
-    // Slots near the marble: rows within reach.
     const rowF = (m.y - BOARD.y0) / BOARD.dy;
-    const r0 = Math.max(0, Math.floor(rowF - 0.6));
-    const r1 = Math.min(BOARD.rows - 1, Math.ceil(rowF + 0.6));
-    if (r1 >= 0 && r0 < BOARD.rows) {
-      for (const s of this.slots) {
-        if (s.row < r0 || s.row > r1 || Math.abs(s.x - m.x) > 30) continue;
-        this.collide(m, s);
+    if (NEAREST_ONLY) {
+      // Only the nearest slot can be in reach.
+      const row = Math.round(rowF);
+      if (row >= 0 && row < BOARD.rows && Math.abs(m.y - (BOARD.y0 + row * BOARD.dy)) < MAX_REACH) {
+        const list = this.rows()[row];
+        const col = Math.round((m.x - BOARD.x0 - (row % 2 ? BOARD.dx / 2 : 0)) / BOARD.dx);
+        const s = list[col];
+        if (s && Math.abs(s.x - m.x) < MAX_REACH) this.collide(m, s);
+      }
+    } else {
+      // Slots near the marble: rows within reach.
+      const r0 = Math.max(0, Math.floor(rowF - 0.6));
+      const r1 = Math.min(BOARD.rows - 1, Math.ceil(rowF + 0.6));
+      if (r1 >= 0 && r0 < BOARD.rows) {
+        for (const s of this.slots) {
+          if (s.row < r0 || s.row > r1 || Math.abs(s.x - m.x) > 30) continue;
+          this.collide(m, s);
+        }
       }
     }
     // Stuck guard: a marble resting on something gets nudged off.
-    if (Math.hypot(m.vx, m.vy) < PHYS.stuckSpeed) {
+    if (m.vx * m.vx + m.vy * m.vy < PHYS.stuckSpeed * PHYS.stuckSpeed) {
       m.slow += dt;
       if (m.slow > PHYS.stuckTime) { m.vx += (this.rng.next() < 0.5 ? -1 : 1) * 70; m.vy -= 30; m.slow = 0; }
     } else m.slow = 0;
@@ -249,8 +297,8 @@ export class Game {
     const d = Math.sqrt(d2) || 0.001;
     const nx = dx / d; const ny = dy / d;
     const vn = m.vx * nx + m.vy * ny;
-    const speed = Math.hypot(m.vx, m.vy);
     if (inst && inst.shape === 'sensor') {
+      const speed = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
       // Harp: the marble falls through the strings and is slowed a little.
       if (this.canHit(m, s)) { m.vx *= 0.85; m.vy *= 0.8; this.hit(m, s, speed); }
       return;
@@ -263,7 +311,9 @@ export class Game {
       // Tangential friction.
       const tx = -ny; const ty = nx; const vt = m.vx * tx + m.vy * ty;
       m.vx -= vt * (1 - PHYS.friction) * tx; m.vy -= vt * (1 - PHYS.friction) * ty;
-      if (inst && inst.kick && ny < 0.2) {
+      // A drum throws the marble back up, a few times per trip down the board.
+      if (inst && inst.kick && ny < 0.2 && m.kicks < PHYS.maxKicks) {
+        m.kicks += 1;
         m.vy = Math.min(m.vy, -inst.kick);
         m.vx += (this.rng.next() - 0.5) * 120;
       }
@@ -292,9 +342,9 @@ export class Game {
     if (this.resonance > 0) value *= SCORE.resonance;
     this.earn(value);
     this.beatValue += value;
-    if (inst.pitched && inChord) this.beatTones.add(s.degree % 7);
+    if (inst.pitched && inChord) this.beatTones |= 1 << (s.degree % 7);
     if (inst.resonance) { this.resonance = Math.max(this.resonance, inst.resonance); this.emit({ type: 'resonance', beats: inst.resonance }); }
-    s.flash = 1;
+    s.flash = 1; this.flashing = true;
     this.stats.hits += 1;
     if (m.gold) this.stats.golden += 1;
     this.emit({
@@ -303,24 +353,24 @@ export class Game {
     });
   }
 
-  earn(v) {
+  earn(v, live = true) {
     this.notes += v;
     this.movementNotes += v;
     this.lifetimeNotes += v;
-    this.rateAcc += v;
+    if (live) this.rateAcc += v; // away earnings don't count toward Notes/s
     if (!this.goalReached && this.movementNotes >= this.goal) { this.goalReached = true; this.emit({ type: 'goal' }); }
   }
 
   endBeat() {
     // Score the beat that just ended: all three chord tones = a Full Chord.
-    if (this.beatTones.size >= 3 && this.beatValue > 0) {
+    if (bitCount(this.beatTones) >= 3 && this.beatValue > 0) {
       const bonus = this.beatValue * (this.chordMult() - 1);
       this.earn(bonus);
       this.stats.chords += 1;
-      this.emit({ type: 'chord', value: bonus, total: this.beatValue + bonus, tones: [...this.beatTones], chordIdx: this.chordIdx });
+      this.emit({ type: 'chord', value: bonus, total: this.beatValue + bonus, tones: this.chord.slice(), chordIdx: this.chordIdx });
     }
     this.stats.bestBeat = Math.max(this.stats.bestBeat, this.beatValue);
-    this.beatValue = 0; this.beatTones = new Set();
+    this.beatValue = 0; this.beatTones = 0;
     if (this.resonance > 0) this.resonance -= 1;
     this.beat += 1;
     const downbeat = this.beat % BEATS_PER_BAR === 0;
@@ -332,16 +382,42 @@ export class Game {
     this.emit({ type: 'beat', beat: this.beat, bar: this.bar, downbeat, chordIdx: this.chordIdx, root: this.def.chords[this.chordIdx] });
   }
 
+  // Perfect Pitch: every pitched instrument moves to a tone of the current chord, and the board is
+  // spread evenly over the three tones so Full Chords keep sounding.
   runAutoTune() {
     const tones = this.chord;
+    const count = [0, 0, 0];
+    const pitched = [];
+    const out = [];
     for (const s of this.slots) {
-      if (!s.inst || !INSTRUMENTS[s.inst].pitched || tones.includes(s.degree % 7)) continue;
-      let best = s.degree;
-      for (let d = 1; d < 4; d++) {
-        if (s.degree - d >= 0 && tones.includes((s.degree - d) % 7)) { best = s.degree - d; break; }
-        if (s.degree + d < DEGREES && tones.includes((s.degree + d) % 7)) { best = s.degree + d; break; }
+      if (!s.inst || !INSTRUMENTS[s.inst].pitched) continue;
+      pitched.push(s);
+      const j = tones.indexOf(s.degree % 7);
+      if (j >= 0) count[j] += 1; else out.push(s);
+    }
+    // Out-of-chord instruments go to the least-used chord tone (the nearest one on a tie).
+    for (const s of out) {
+      let bestJ = 0; let bestScore = Infinity;
+      for (let j = 0; j < 3; j++) {
+        const sc = count[j] * 100 + Math.abs(nearestDegree(s.degree, tones[j]) - s.degree);
+        if (sc < bestScore) { bestScore = sc; bestJ = j; }
       }
-      s.degree = best;
+      s.degree = nearestDegree(s.degree, tones[bestJ]);
+      count[bestJ] += 1;
+    }
+    // Even out the tones: move instruments from the most used tone to the least used one.
+    for (let guard = 0; guard < pitched.length; guard++) {
+      let hi = 0; let lo = 0;
+      for (let j = 1; j < 3; j++) { if (count[j] > count[hi]) hi = j; if (count[j] < count[lo]) lo = j; }
+      if (count[hi] - count[lo] < 2) break;
+      let pick = null; let dist = Infinity;
+      for (const s of pitched) {
+        if (s.degree % 7 !== tones[hi]) continue;
+        const d = Math.abs(nearestDegree(s.degree, tones[lo]) - s.degree);
+        if (d < dist) { dist = d; pick = s; }
+      }
+      pick.degree = nearestDegree(pick.degree, tones[lo]);
+      count[hi] -= 1; count[lo] += 1;
     }
     this.emit({ type: 'autotune' });
   }
@@ -403,6 +479,7 @@ export class Game {
     const u = UPGRADES[key];
     if (this.upgrades[key] >= u.max) return false;
     if (u.kind === 'polish' && !this.unlocked(u.inst)) return false;
+    if (u.kind === 'marble' && this.ownedMarbles() >= MACHINE.maxMarbles) return false;
     return true;
   }
   canUpgrade(key) { return this.upgradeAvailable(key) && this.notes >= this.upgradeCost(key); }
@@ -442,8 +519,9 @@ export class Game {
   buyPerk(key) {
     if (!this.canPerk(key)) return false;
     this.applause -= this.perkCost(key);
+    const owned = this.ownedMarbles();
     this.perks[key] += 1;
-    if (key === 'ensemble') this.queue += PERKS.ensemble.add;
+    if (key === 'ensemble') this.queue += this.ownedMarbles() - owned;
     if (key === 'autotune') this.autoTune = true;
     this.emit({ type: 'perk', key, level: this.perks[key] });
     return true;
@@ -462,7 +540,7 @@ export class Game {
   }
   applyOffline(seconds) {
     const g = this.offlineGain(seconds);
-    if (g > 0) this.earn(g);
+    if (g > 0) this.earn(g, false);
     return g;
   }
 

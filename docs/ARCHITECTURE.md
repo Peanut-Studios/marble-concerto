@@ -81,5 +81,7 @@ Every clickable thing carries a data attribute so the bot and the smoke test can
 
 ## Bot actions (bot.js)
 `bot.decide(game)` returns one of, or null:
-`{type:'tap', x}`, `{type:'place', slot, kind}`, `{type:'retune', slot, delta}`, `{type:'upgrade', key}`, `{type:'encore'}`, `{type:'perk', key}`, `{type:'autotune', on}`.
+`{type:'tap', x}`, `{type:'place', slot, kind}`, `{type:'sell', slot}`, `{type:'retune', slot, delta}`, `{type:'upgrade', key}`, `{type:'encore'}`, `{type:'perk', key}`, `{type:'autotune', on}`.
+`sell` is how the bot swaps a weak instrument for a stronger one once the board is full: it sells the slot, and its next decision places the new instrument there (UI: click `[data-slot]` with no tool, then `[data-act="sell"]`).
+`decide` is cheap (a scan of the marbles and slots); call it a few times per game-second. In Node, after an action call it again at once to let it chain clicks (it paces its own taps to about 3 a second).
 `applyAction(game, action)` (exported from bot.js) performs one on a Game in Node.
