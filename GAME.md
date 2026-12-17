@@ -1,17 +1,18 @@
-# Game design
+# Game design: Marble Concerto
 
-Fill this in before writing code. Keep it under one page. Mark guesses made without the person's input with **(guess)**.
-
-- **Title:**
-- **One-line pitch:**
-- **Core mechanic (the one verb):**
-- **Loop:** what one 1 to 3 minute run looks like
-- **Win / lose / score:**
-- **Controls:** mouse or tap first; keys as shortcuts
-- **Screen:** top bar (what it shows), the pixel play area (320x180 canvas), the panels around it, modals
-- **Art:** sprite list (from `art_sources/atlas` or a credited pack) and the canvas backdrop
-- **Juice:** hit flashes, particles, shake, floating numbers, sounds (if any)
-- **Out of scope:**
-- **Playtest bot:** how the bot plays, and what it checks
-
-(The sample "Slime Smack": smack the lane a slime pops out of before it escapes. 3 hearts; a wrong lane or an escape costs one. It speeds up. Score = slimes smacked.)
+- **Title:** Marble Concerto
+- **One-line pitch:** An idle marble machine that composes music while it earns: place instruments on a pegboard, tune them to the chords, and let the marbles play.
+- **Why it is new (itch.io scan, 2026-12-17):** the top idle and incremental games are physics toys (Idle Breakout, Orbrix, ball drops), short finishable incrementals (Grandpa's Garage, Sorting Order) and cozy pixel-art sims. Nearly all are pixel art and played muted. Here, sound is the reward: the machine gets nicer to listen to as you go, which suits a game you leave running in a tab.
+- **Core mechanic (the one verb):** place (and tune) an instrument on the board. Tapping the board drops extra marbles early on.
+- **Loop (1 to 3 minutes):** watch marbles play the board, save Notes, buy a bell, marimba, harp, drum or gong and drop it where marbles fall, tune it to the chord tones, buy an upgrade, repeat. Every few minutes a new instrument tier or upgrade changes where marbles go.
+- **Harmony (the system):** each movement plays a 4-chord progression, one chord per bar. A pitched hit whose note is in the current chord pays x2 (Harmony upgrades add more). A beat that sounds all three tones of the chord is a **Full Chord**: the whole beat pays x3 (Full Chord upgrades add more). Drums and gongs are percussion: always in harmony, never chord tones. Tuning is free (click an instrument, step its note up or down).
+- **Progression:** 4 movements (Prelude in C major at the Music Box, Nocturne in A minor at the Moonlit Conservatory, Scherzo in G major at the Grand Ballroom, Finale in D major at the Celestial Opera). Each has a Notes goal. Reaching it opens the **Encore**: the board resets and you earn Applause for permanent perks (more marbles, Ovation x1.5, faster hopper, golden marbles, Perfect Pitch auto-tune, offline earnings, cheaper instruments). Each movement unlocks an instrument (harp, drum, gong).
+- **Win / score:** win = the Finale's Encore (a standing ovation screen with total play time). After it the Finale repeats with bigger goals (endless). Score = lifetime Notes and total Applause.
+- **Idle:** the machine plays on its own. Offline earnings: 50% of the recent rate for up to 8 hours (Night Shift perk adds more). Autosave every 10 s in localStorage.
+- **Controls:** mouse or tap. Pick an instrument in the palette, click an empty slot to place it. Click a placed instrument to tune it (arrows) or sell it. Click anywhere else on the board to drop a tap marble there. Keys: 1-5 pick an instrument, Esc clears, M mutes.
+- **Screen (1280x720):** top bar (Notes, Notes/s, Applause, movement and goal bar, mute). Left: instrument palette and the tuner for the selected instrument. Centre: the board canvas (world 360x560, full resolution, drawn in code). Right: upgrades, the current chord and progression, the Encore button and perks. Modals: title, away earnings, Encore (perk shop), standing ovation.
+- **Art (not pixel art):** art deco concert hall. Deep lacquered wood or night-blue backgrounds, brass and gold geometric linework (sunbursts, stepped frames, chevrons), ivory keys, glowing notes. Each movement has its own palette (`MOVEMENTS[].theme` in `data.js`). Instruments and marbles are vector shapes drawn in code with metallic gradients. Fonts: Limelight (headings, buttons) and Josefin Sans (text), both OFL.
+- **Audio:** all synthesized with WebAudio (no files). Bell (FM), marimba (sine plus overtone, short decay), harp (Karplus-Strong pluck), drum (pitched sine sweep plus noise), gong (inharmonic partials, long decay), pins (soft ticks). Hits are quantized to the next 16th note so everything lands in time. A quiet pad and bass play the chord progression. Master volume and mute.
+- **Juice:** instruments flash and wobble when hit, ripples, note glyphs float up, floating values, Full Chord banner with a gold sweep, golden marble trails, resonance glow, the hopper sweeps, the lift carries marbles up the right side.
+- **Out of scope:** marble-to-marble collisions, music export, cloud saves, achievements, more than 4 movements of content.
+- **Playtest bot:** buys the best thing it can afford (marbles, instruments on the slots marbles hit most, upgrades), tunes instruments to chord tones, taps early on, takes the Encore when Applause is worth it and buys perks. Checks: rules (placing, tuning, harmony, Full Chord, Encore resets, save and load), the bot finishes movement 1 in 5 to 15 minutes and the Finale in under about 2 hours, tuning beats not tuning, an idle player who never buys cannot finish movement 1 in 30 minutes.
