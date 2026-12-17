@@ -1,6 +1,17 @@
 {
-  "tagline": "SAMPLE: Smack the slimes before they slip past your lanes",
-  "genre": "action",
-  "tags": ["pixel-art", "arcade", "short", "singleplayer", "mouse-only", "2d"],
-  "description": "SAMPLE: replace with the game's store-page text, written from GAME.md.\n\nA short paragraph on what the player does and why it is fun.\n\n## How to play\n- One line per control\n- How a run ends and how long it takes"
+  "tagline": "An idle marble machine that composes music while it earns",
+  "genre": "simulation",
+  "tags": [
+    "idle",
+    "incremental",
+    "music",
+    "physics",
+    "clicker",
+    "relaxing",
+    "art-deco",
+    "marbles",
+    "procedural",
+    "upgrades"
+  ],
+  "description": "Marble Concerto is an idle marble machine that composes music while it earns. Marbles tumble through a pegboard of brass bells, rosewood marimbas, harps, timpani and gongs. Every hit plays a note and every note pays.\n\nMost idle games are played muted. Here the sound is the reward: tune the board to the chords and the machine earns more and sounds better, so it is a game you can leave playing in a tab.\n\n## How to play\n- Pick an instrument in the palette and click an empty pin on the board to place it. Early on, click the board to drop extra marbles.\n- Click a placed instrument to tune it. Notes in the current chord pay double, and a beat that sounds all three chord tones is a Full Chord that pays triple.\n- Spend Notes on upgrades: more marbles, a faster hopper, a quicker lift, richer harmony.\n- Reach the movement's goal and take an Encore: the board resets and Applause buys perks you keep forever.\n- Keys 1-5 pick an instrument, the arrow keys retune, Esc clears, M mutes.\n\n## Four movements\n- I. Prelude in C major at the Music Box\n- II. Nocturne in A minor at the Moonlit Conservatory (unlocks the harp)\n- III. Scherzo in G major at the Grand Ballroom (unlocks the drum)\n- IV. Finale in D major at the Celestial Opera (unlocks the gong)\n\nFinish the Finale for a standing ovation, then keep playing: the concert goes on with grander goals.\n\n## Idle friendly\nThe machine plays on its own and saves every few seconds in your browser. While you are away it keeps earning at half its recent rate, for up to 8 hours.\n\n## Made with\nPlain HTML, CSS and JavaScript. Every sound is synthesized live with WebAudio and every instrument is drawn in code. Fonts: Limelight and Josefin Sans (SIL Open Font License)."
 }

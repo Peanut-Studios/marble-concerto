@@ -1,23 +1,118 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="../game/css/style.css">
-<!-- itch.io cover, 630x500. Rendered by tools/cover.mjs. SAMPLE: stage your own game's scene. -->
+<html><head><meta charset="utf-8">
+<!-- itch.io cover, 630x500. Rendered by tools/cover.mjs to itch/cover.png. Stages a live board with scene.js. -->
 <style>
-  html, body { margin: 0; width: 630px; height: 500px; overflow: hidden; background: #0b0910; }
-  #scene { position: absolute; left: -165px; top: -40px; width: 960px; height: 540px; image-rendering: pixelated; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(rgba(11,9,16,.85) 0, rgba(11,9,16,0) 32%, rgba(11,9,16,0) 72%, rgba(11,9,16,.9) 100%); }
-  .title { position: absolute; top: 30px; left: 0; right: 0; text-align: center; font-family: 'Press Start 2P'; font-size: 44px; line-height: 1.25; color: #ffd23a; text-shadow: 5px 5px 0 #4a2f00; }
-  .tag { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-family: 'Press Start 2P'; font-size: 13px; color: #ece4f4; text-shadow: 2px 2px 0 #000; }
-  .floaters { display: none; }
+  @font-face { font-family: 'Limelight'; src: url('../game/assets/fonts/Limelight-Regular.ttf') format('truetype'); font-display: block; }
+  @font-face { font-family: 'Josefin Sans'; src: url('../game/assets/fonts/JosefinSans.ttf') format('truetype'); font-weight: 100 700; font-display: block; }
+  html, body { margin: 0; width: 630px; height: 500px; overflow: hidden; background: #070a14; }
+  #scene { position: absolute; left: 0; top: 0; width: 630px; height: 500px; }
+  .shade { position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(5,6,16,.55) 0, rgba(5,6,16,0) 210px, rgba(5,6,16,0) 390px, rgba(5,6,16,.8) 458px, rgba(5,6,16,.94) 500px),
+      radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 45%, rgba(0,0,0,.45) 100%); }
+  .title { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 452px; padding: 12px 0 13px; text-align: center;
+    background: radial-gradient(ellipse at 50% 40%, rgba(30,26,70,.97), rgba(9,10,26,.97) 75%);
+    clip-path: polygon(14px 0, calc(100% - 14px) 0, calc(100% - 14px) 7px, calc(100% - 7px) 7px, calc(100% - 7px) 14px, 100% 14px, 100% calc(100% - 14px), calc(100% - 7px) calc(100% - 14px), calc(100% - 7px) calc(100% - 7px), calc(100% - 14px) calc(100% - 7px), calc(100% - 14px) 100%, 14px 100%, 14px calc(100% - 7px), 7px calc(100% - 7px), 7px calc(100% - 14px), 0 calc(100% - 14px), 0 14px, 7px 14px, 7px 7px, 14px 7px); }
+  .frame { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 452px; height: var(--h); pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,.8)); }
+  .frame svg { width: 100%; height: 100%; overflow: visible; }
+  .title .rule { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .title .rule i { display: block; height: 2px; width: 140px; background: linear-gradient(90deg, rgba(240,210,122,0), #f0d27a); }
+  .title .rule i:last-child { background: linear-gradient(270deg, rgba(240,210,122,0), #f0d27a); }
+  .title .rule b { width: 9px; height: 9px; transform: rotate(45deg); background: #f0d27a; box-shadow: 0 0 10px rgba(255,220,140,.9); }
+  .title h1 { margin: 0; font-family: 'Limelight', serif; font-weight: 400; line-height: .92; letter-spacing: .02em;
+    background: linear-gradient(180deg, #fffbe8 0%, #ffe9a6 30%, #f0c75a 52%, #b8862a 70%, #ffe7a0 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 0 #3a2508) drop-shadow(0 0 18px rgba(255,200,90,.55)); }
+  .title h1 .a { display: block; font-size: 62px; }
+  .title h1 .b { display: block; font-size: 62px; letter-spacing: .05em; }
+  .title .rule.top { margin-bottom: 6px; }
+  .title .rule.bot { margin-top: 8px; }
+  .tag { position: absolute; bottom: 20px; left: 0; right: 0; text-align: center; font-family: 'Josefin Sans', sans-serif; font-weight: 700;
+    font-size: 17px; letter-spacing: .22em; text-transform: uppercase; color: #fff3cf; text-shadow: 0 2px 0 #000, 0 0 12px rgba(255,210,120,.6); }
+  .fl { position: absolute; transform: translate(-50%, -50%); font-family: 'Josefin Sans', sans-serif; font-weight: 700; font-size: 15px; color: #fff0b8;
+    text-shadow: 0 1px 0 rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.8); white-space: nowrap; }
+  .fl.gold { color: #ffd45a; font-size: 17px; text-shadow: 0 1px 0 #3a2200, 0 0 10px rgba(255,190,60,.9); }
+  .fl.chord { font-family: 'Limelight', serif; font-weight: 400; font-size: 27px; letter-spacing: .05em; color: #ffe8a8;
+    text-shadow: 0 2px 0 #3b2400, 0 0 16px rgba(255,200,90,.95), 0 0 36px rgba(255,170,60,.6);
+    padding: 7px 64px 5px; background: linear-gradient(90deg, rgba(8,8,26,0), rgba(8,8,26,.88) 22%, rgba(8,8,26,.88) 78%, rgba(8,8,26,0));
+    border-top: 1px solid; border-bottom: 1px solid; border-image: linear-gradient(90deg, rgba(240,210,122,0), #f0d27a 30%, #f0d27a 70%, rgba(240,210,122,0)) 1; }
 </style></head>
-<body><canvas id="scene" width="320" height="180"></canvas><div class="shade"></div>
-<div class="title">SLIME<br>SMACK</div><div class="tag">SMACK IT BEFORE IT ESCAPES</div><div id="fl" class="floaters"></div>
+<body>
+<canvas id="scene" width="630" height="500"></canvas>
+<div class="shade"></div>
+<div id="floats"></div>
+<div class="frame" id="frame"></div>
+<div class="title" id="title">
+  <div class="rule top"><i></i><b></b><i></i></div>
+  <h1><span class="a">MARBLE</span><span class="b">CONCERTO</span></h1>
+  <div class="rule bot"><i></i><b></b><i></i></div>
+</div>
+<div class="tag">An idle machine that plays music</div>
 <script type="module">
-import { Scene, loadSprites } from '../game/js/scene.js';
-const sp = await loadSprites(['slime', 'grass', 'tree'], '../game/assets/sprites/');
+import { Scene } from '../game/js/scene.js';
+import { Game } from '../game/js/logic.js';
+import { INSTRUMENTS, PHYS } from '../game/js/data.js';
+
+await Promise.all([document.fonts.load('64px Limelight'), document.fonts.load('700 16px "Josefin Sans"')]);
 await document.fonts.ready;
-const scene = new Scene(document.getElementById('scene'), sp, document.getElementById('fl'));
-scene.handle([{ type: 'spawn', lane: 2 }]);
-scene.update(0.5);
-scene.draw();
+
+const g = new Game(11);
+g.movement = 3; g.startMovement();
+// A lush board: every instrument, mostly tuned into the chord.
+const layout = ['bell', 'harp', 'gong', 'marimba', 'drum', 'bell', 'harp', 'marimba', 'bell', 'drum', 'marimba', 'harp', 'bell'];
+for (const s of g.slots) {
+  s.inst = layout[(s.row * 5 + s.col * 2) % layout.length];
+  if (s.row === 2 && s.col === 2) s.inst = 'gong';
+  if (s.row === 4 && s.col === 4) s.inst = 'gong';
+}
+const tones = g.chord;
+for (const s of g.slots) {
+  if (!s.inst || !INSTRUMENTS[s.inst].pitched) continue;
+  if ((s.row + s.col) % 5 === 0) continue; // a few out of tune, dimmed
+  for (let d = 0; d < 4; d++) {
+    if (tones.includes((s.degree + d) % 7)) { s.degree += d; break; }
+    if (s.degree - d >= 0 && tones.includes((s.degree - d) % 7)) { s.degree -= d; break; }
+  }
+}
+g.upgrades.marble = 30; g.queue += 30; g.upgrades.hopper = 8;
+
+const cv = document.getElementById('scene');
+const scene = new Scene(cv, null);
+scene.resize(630, 500, 2);
+// Zoom in on the heart of the board.
+const S = 1.42;
+scene.view = { scale: S, ox: 315 - 180 * S, oy: 250 - 268 * S };
+
+// Run the machine for a while, then freeze a beat with a Full Chord.
+let n = 0;
+for (let t = 0; t < 7; t += 1 / 60) {
+  if (n++ % 9 === 0 && g.marbles.length < 34) { const m = g.spawn(30 + ((n * 97) % 300), false, n % 5 === 0); m.y = 60 + ((n * 53) % 200); m.vy = 60; }
+  g.step(1 / 60);
+  scene.handle(g.drain());
+  scene.update(1 / 60);
+  if (t > 6.6) scene.draw(g);
+}
+scene.fx.chord = 0.5; scene.fx.sweep = 1; scene.fx.pulse = 0.8; scene.fx.down = 0.5;
+g.resonance = 0; scene.fx.res = 0;
+scene.draw(g);
+
+// Static floating values in CSS px, placed from the scene's view.
+const fl = document.getElementById('floats');
+const put = (wx, wy, text, cls) => {
+  const d = document.createElement('div'); d.className = `fl ${cls}`; d.textContent = text;
+  d.style.left = `${scene.view.ox + wx * S}px`; d.style.top = `${scene.view.oy + wy * S}px`; fl.appendChild(d);
+};
+put(180, 282, 'FULL CHORD  +24.6K', 'chord');
+const hits = g.slots.filter((s) => s.inst && s.row >= 3 && s.row <= 5);
+put(hits[1].x, hits[1].y - 20, '+640', '');
+put(hits[6].x, hits[6].y - 20, '+1.28K', 'gold');
+put(hits[hits.length - 3].x, hits[hits.length - 3].y - 22, '+90', '');
+// Stepped brass border around the title plaque.
+const tb = document.getElementById('title').getBoundingClientRect();
+const w = tb.width; const h = tb.height; const f = document.getElementById('frame');
+f.style.setProperty('--h', `${h}px`);
+const step = (o, s1, s2) => `M${s2 + o},${o} H${w - s2 - o} V${s1 + o} H${w - s1 - o} V${s2 + o} H${w - o} V${h - s2 - o} H${w - s1 - o} V${h - s1 - o} H${w - s2 - o} V${h - o} H${s2 + o} V${h - s1 - o} H${s1 + o} V${h - s2 - o} H${o} V${s2 + o} H${s1 + o} V${s1 + o} H${s2 + o} Z`;
+f.innerHTML = `<svg viewBox="0 0 ${w} ${h}"><defs><linearGradient id="br" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9c7d2a"/><stop offset=".35" stop-color="#fff2c0"/><stop offset=".55" stop-color="#f0d27a"/><stop offset="1" stop-color="#7a5a18"/></linearGradient></defs>
+<path d="${step(1, 7, 14)}" fill="none" stroke="url(#br)" stroke-width="2.5"/><path d="${step(6, 6, 12)}" fill="none" stroke="#f0d27a" stroke-opacity=".45" stroke-width="1"/></svg>`;
 document.body.dataset.ready = '1';
 </script></body></html>
