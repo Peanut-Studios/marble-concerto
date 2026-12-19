@@ -31,7 +31,7 @@ This repo is one small game made from the studio web template (`MiBingy/web-game
 - Small commits with plain messages. PR description: what changed, how it was verified (paste the playtest output).
 
 ## Starting a new game from this template
-- The template ships a tiny sample game, "Slime Smack". Everything marked `SAMPLE` is meant to be replaced: `data.js`, `logic.js`, `bot.js`, the play parts of `scene.js`, `index.html` and `main.js`, the checks in `tests/`, and `tools/cover.html`.
+- This game replaced the template's sample game. `tools/check_sample.mjs` (the first step of `verify.sh`) fails the build if the sample's name or a `SAMPLE` marker comes back.
 - Keep the frame: top bar, stage panel, modal, tooltip, toasts, `style.css` base styles, `window.__pw`, `serve.mjs`, `verify.sh`, `ship.sh`, the workflows.
 - Pick sprites from `art_sources/atlas` (`tools/atlas_sheet.py` makes a contact sheet), list them in `tools/import_art.py`, and credit them.
 - Atlas sprites face all sorts of ways. Declare each character's `FACING` in `data.js` (check it by eye on the contact sheet) and draw with `drawSprite(..., want)` so every character looks at what it fights, in the scene, the UI (CSS `scaleX(-1)`) and the cover. The playtest checks every character declares it. Facing is easy to misread: a knight's plume trails behind it, and a face reads stronger than a weapon. Always confirm by eye in a battle screenshot and on the cover; if a sprite is ambiguous, pick another from the atlas.
